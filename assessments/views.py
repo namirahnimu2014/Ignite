@@ -38,19 +38,6 @@ def quiz_marks_list(request):
     quiz_marks = QuizMark.objects.select_related('student', 'course').all()
     return render(request, 'assessments/quiz_marks_list.html', {'quiz_marks': quiz_marks})
 
-
-def marks_view(request):
-    ct_marks = CTMark.objects.select_related('student', 'course')
-    assignment_marks = AssignmentMark.objects.select_related('student', 'course')
-    quiz_marks = QuizMark.objects.select_related('student', 'course')
-
-    return render(request, 'marks/marks_panel.html', {
-        'ct_marks': ct_marks,
-        'assignment_marks': assignment_marks,
-        'quiz_marks': quiz_marks,
-    })
-
-
 def assign_final_exam_marks(request):
     if request.method == 'POST':
         form = FinalExamMarkAssignmentForm(request.POST)
