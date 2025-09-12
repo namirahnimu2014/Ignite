@@ -1,3 +1,4 @@
+# accounts/views.py
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from rest_framework.decorators import api_view, permission_classes
@@ -16,18 +17,15 @@ from django.utils.encoding import force_str
 from django.core.mail import send_mail
 from django.contrib.auth.decorators import login_required, user_passes_test
 from .models import User, StudentProfile, Course, CourseAssignment, FacultyProfile, StudentCourseEnrollment
-from academics.models import Semester, Routine, ScheduleItem, CourseResource
+from academics.models import Semester, Hall, Routine, ScheduleItem, CourseResource
 import csv
-from django.http import HttpResponse
+from django.http import HttpResponse, FileResponse, Http404
 from .forms import CourseForm, CourseAssignmentForm, FacultyCreationForm, StudentCourseEnrollmentForm
 import pandas as pd
-from django.http import FileResponse, Http404
 import os
 from django.conf import settings
 from io import BytesIO
 
-
-# Create your views here.
 User = get_user_model()
 token_generator = PasswordResetTokenGenerator()
 
@@ -43,7 +41,6 @@ def dashboard(request):
         'total_faculty': total_faculty,
     }
     return render(request, 'dashboard.html', context)
-
 
 @login_required
 def faculty_dashboard(request):
@@ -83,7 +80,6 @@ def faculty_dashboard(request):
     }
     return render(request, 'faculty_dashboard.html', context)
 
-
 @login_required
 def student_dashboard(request):
     context = {
@@ -92,7 +88,6 @@ def student_dashboard(request):
         'resources': CourseResource.objects.order_by('-uploaded_at')[:10]
     }
     return render(request, 'student_dashboard.html', context)
-    
 
 
 @api_view(['POST'])
@@ -141,7 +136,6 @@ def register_view(request):
     return render(request, 'register.html')
 
 
-
 @api_view(['POST'])
 def login_user(request):
     username = request.data.get('username')
@@ -178,22 +172,19 @@ def login_view(request):
 
         if user is not None:
             login(request, user)
-
-            # Redirect based on user role
             if user.role == 'admin':
-                return redirect('dashboard')  # admin dashboard
+                return redirect('dashboard')
             elif user.role == 'faculty':
-                return redirect('faculty_dashboard')  # faculty dashboard
+                return redirect('faculty_dashboard')
             elif user.role == 'student':
-                return redirect('student_dashboard')  # optional student dashboard
+                return redirect('student_dashboard')
             else:
-                return redirect('student_dashboard')  # default fallback
+                return redirect('student_dashboard')
         else:
             messages.error(request, 'Invalid credentials.')
             return redirect('login')
 
     return render(request, 'login.html')
-
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
@@ -202,20 +193,16 @@ def logout_user(request):
         refresh_token = request.data['refresh']
         token = RefreshToken(refresh_token)
         token.blacklist()
-
         return Response({'message': 'Logout successful'}, status=status.HTTP_205_RESET_CONTENT)
     except KeyError:
         return Response({'error': 'Refresh token is required'}, status=status.HTTP_400_BAD_REQUEST)
     except TokenError:
         return Response({'error': 'Invalid or expired token'}, status=status.HTTP_400_BAD_REQUEST)
 
-
 @login_required
 def logout_view(request):
-
     logout(request)
-    return redirect('login')  # Redirect to login after logout
-    
+    return redirect('login')
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
@@ -223,42 +210,33 @@ def reset_password(request):
     user = request.user
     old_password = request.data.get('old_password')
     new_password = request.data.get('new_password')
-
     if not old_password or not new_password:
         return Response({'error': 'Old and new passwords are required'}, status=status.HTTP_400_BAD_REQUEST)
-
     if not user.check_password(old_password):
         return Response({'error': 'Old password is incorrect'}, status=status.HTTP_400_BAD_REQUEST)
-
     user.set_password(new_password)
     user.save()
-
     return Response({'message': 'Password changed successfully'}, status=status.HTTP_200_OK)
-
 
 @api_view(['POST'])
 def request_password_reset(request):
     email = request.data.get('email')
     if not email:
         return Response({'error': 'Email is required'}, status=status.HTTP_400_BAD_REQUEST)
-
     try:
         user = User.objects.get(email=email)
         uid = urlsafe_base64_encode(force_bytes(user.pk))
         token = token_generator.make_token(user)
-        reset_link = f"http://localhost:3000/reset-password/{uid}/{token}/"  # Update with your frontend route
-
+        reset_link = f"http://localhost:3000/reset-password/{uid}/{token}/"
         send_mail(
             subject='Password Reset Request',
             message=f"Click the link to reset your password: {reset_link}",
             from_email=None,
             recipient_list=[email],
         )
-
         return Response({'message': 'Password reset link sent to your email'}, status=status.HTTP_200_OK)
     except User.DoesNotExist:
         return Response({'error': 'No user with this email'}, status=status.HTTP_404_NOT_FOUND)
-    
 
 @api_view(['POST'])
 def reset_password_confirm(request, uidb64, token):
@@ -279,28 +257,23 @@ def reset_password_confirm(request, uidb64, token):
     user.save()
     return Response({'message': 'Password has been reset successfully'}, status=status.HTTP_200_OK)
 
-
-
-# Access check
 def is_admin(user):
     return user.is_authenticated and user.role == 'admin'
 
-# List/Search Students
 @login_required
 def student_list(request):
     students = StudentProfile.objects.all()
     return render(request, 'students/student_list.html', {'students': students})
 
-
-# Add Student
 @login_required
 def add_student(request):
     if request.method == "POST":
-        # Collect form data
         student_id = request.POST.get('student_id')
         email = request.POST.get('email')
         department = request.POST.get('department')
         semester_id = request.POST.get('semester')
+        gender = request.POST.get('gender')
+        hall_id = request.POST.get('hall')
         phone = request.POST.get('phone')
         address = request.POST.get('address')
         session = request.POST.get('session')
@@ -316,12 +289,15 @@ def add_student(request):
             user.save()
 
             semester = Semester.objects.get(id=semester_id)
+            hall = Hall.objects.get(id=hall_id) if hall_id else None
 
             StudentProfile.objects.create(
                 user=user,
                 student_id=student_id,
                 department=department,
                 semester=semester,
+                gender=gender,
+                hall=hall,
                 phone=phone,
                 address=address,
                 session=session,
@@ -333,25 +309,24 @@ def add_student(request):
 
         except Semester.DoesNotExist:
             messages.error(request, "Invalid semester selected.")
+        except Hall.DoesNotExist:
+            messages.error(request, "Invalid hall selected.")
         except Exception as e:
             messages.error(request, f"Something went wrong: {e}")
 
     semesters = Semester.objects.all()
     return render(request, 'students/add_students.html', {'semesters': semesters})
 
-
 @login_required
 def download_sample_csv(request):
     response = HttpResponse(content_type='text/csv')
     response['Content-Disposition'] = 'attachment; filename="sample_students.csv"'
-
     writer = csv.writer(response)
-    writer.writerow(['email', 'password', 'student_id', 'department', 'semester', 'phone', 'session', 'address', 'program'])
-    writer.writerow(['john@example.com', '123456', 'ST001', 'CSE', '2-1', '0123456789', '2020-21', 'Dhaka', 'B.Sc'])
-    writer.writerow(['jane@example.com', '123456', 'ST002', 'EEE', '4-1', '0987654321', '2021-22', 'Chittagong', 'M.S'])
-
+    # Corrected headers to include gender and hall
+    writer.writerow(['email', 'password', 'student_id', 'department', 'semester', 'phone', 'session', 'address', 'program', 'gender', 'hall'])
+    writer.writerow(['john@example.com', '123456', 'ST001', 'CSE', '2-1', '0123456789', '2020-21', 'Dhaka', 'B.Sc', 'male', 'Fakhrul Islam Hall'])
+    writer.writerow(['jane@example.com', '123456', 'ST002', 'EEE', '4-1', '0987654321', '2021-22', 'Chittagong', 'M.S', 'female', 'Begum Rokeya Hall'])
     return response
-
 
 @login_required
 def student_bulk_upload(request):
@@ -360,23 +335,34 @@ def student_bulk_upload(request):
         if not csv_file.name.endswith('.csv'):
             messages.error(request, 'This is not a CSV file.')
             return redirect('student_bulk_upload')
-
+        
         decoded_file = csv_file.read().decode('utf-8').splitlines()
         reader = csv.DictReader(decoded_file)
+        
+        # NOTE: Corrected column names to be all lowercase for consistency with the rest of the CSV logic
+        required_columns = ['email', 'password', 'student_id', 'department', 'semester', 'phone', 'session', 'address', 'program', 'gender', 'hall']
+        
+        # Check for missing columns
+        if not all(col in reader.fieldnames for col in required_columns):
+            missing_cols = [col for col in required_columns if col not in reader.fieldnames]
+            messages.error(request, f"Missing required columns in CSV file: {', '.join(missing_cols)}")
+            return redirect('student_bulk_upload')
 
         for row in reader:
             try:
+                # Retrieve data from the row using consistent lowercase keys
                 email = row['email']
                 password = row['password']
                 student_id = row['student_id']
                 department = row.get('department', '')
                 semester_str = row.get('semester', '')
+                gender = row.get('gender', '')
+                hall_name = row.get('hall', '')
                 phone = row.get('phone', '')
                 session = row.get('session', '')
                 address = row.get('address', '')
                 program = row.get('program', '')
 
-                # Get or create user
                 user, created = User.objects.get_or_create(
                     email=email,
                     defaults={'role': 'student'}
@@ -385,18 +371,24 @@ def student_bulk_upload(request):
                     user.set_password(password)
                     user.save()
 
-                # Get or create semester instance
                 semester = None
                 if semester_str:
                     semester, _ = Semester.objects.get_or_create(name=semester_str)
+                
+                hall = None
+                if hall_name:
+                    hall, created_hall = Hall.objects.get_or_create(name=hall_name, defaults={'hall_type': gender})
+                    if created_hall:
+                        messages.warning(request, f"Hall '{hall_name}' did not exist and was created with type '{gender}'.")
 
-                # Create or update student profile
                 StudentProfile.objects.update_or_create(
                     user=user,
                     defaults={
                         'student_id': student_id,
                         'department': department,
                         'semester': semester,
+                        'gender': gender,
+                        'hall': hall, 
                         'phone': phone,
                         'session': session,
                         'address': address,
@@ -413,13 +405,11 @@ def student_bulk_upload(request):
 
     return render(request, 'students/student_bulk_upload.html')
 
-
 # Edit Student
 @login_required
 def edit_student(request, student_id):
     profile = get_object_or_404(StudentProfile, id=student_id)
     user = profile.user
-
     if request.method == 'POST':
         email = request.POST.get('email')
         student_id = request.POST.get('student_id')
@@ -429,10 +419,8 @@ def edit_student(request, student_id):
         address = request.POST.get('address')
         session = request.POST.get('session')
         program = request.POST.get('program')
-
         user.email = email
         user.save()
-
         profile.student_id = student_id
         profile.department = department
         profile.semester = semester
@@ -441,10 +429,8 @@ def edit_student(request, student_id):
         profile.session = session
         profile.program = program
         profile.save()
-
         messages.success(request, "Student updated successfully.")
         return redirect('student_list')
-
     return render(request, 'students/edit_student.html', {'profile': profile})
 
 
@@ -469,10 +455,8 @@ def course_add(request):
         semester_id = request.POST.get('semester')
         department = request.POST.get('department')
         course_type = request.POST.get('course_type')
-
         try:
             semester = Semester.objects.get(id=semester_id)
-
             Course.objects.create(
                 course_code=course_code,
                 course_name=course_name,
@@ -487,9 +471,7 @@ def course_add(request):
             messages.error(request, "Invalid semester selected.")
         except Exception as e:
             messages.error(request, f"Error adding course: {e}")
-
     semesters = Semester.objects.all()
-    # course_types = [choice[0] for choice in Course.COURSE_TYPE_CHOICES]
     course_types = Course.COURSE_TYPE_CHOICES
     return render(request, 'courses/course_add.html', {'semesters': semesters, 'course_types': course_types})
 
@@ -503,31 +485,25 @@ def course_bulk_upload(request):
     if request.method == 'POST' and request.FILES.get('upload_file'):
         file = request.FILES['upload_file']
         try:
-            # Read file into DataFrame
             if file.name.endswith('.csv'):
                 df = pd.read_csv(file)
             else:
                 df = pd.read_excel(file)
-
-            # Normalize column names
             df.columns = df.columns.str.strip()
-
             required_columns = ['Course Code', 'Course Name', 'Credit', 'Course Type', 'Department', 'Semester']
             for col in required_columns:
                 if col not in df.columns:
                     messages.error(request, f"Missing required column: {col}")
                     return redirect('course_bulk_upload')
-
             for _, row in df.iterrows():
                 semester_name = str(row['Semester']).strip()
                 semester_obj, _ = Semester.objects.get_or_create(name=semester_name)
-
                 Course.objects.update_or_create(
                     course_code=str(row['Course Code']).strip(),
                     defaults={
                         'course_name': str(row['Course Name']).strip(),
                         'credit': float(row['Credit']),
-                        'course_type': str(row['Course Type']).strip().lower(),  # 'theory' or 'lab'
+                        'course_type': str(row['Course Type']).strip().lower(),
                         'department': str(row['Department']).strip(),
                         'semester': semester_obj
                     }
@@ -536,24 +512,18 @@ def course_bulk_upload(request):
         except Exception as e:
             messages.error(request, f"Upload failed: {str(e)}")
         return redirect('course_bulk_upload')
-
     return render(request, 'courses/course_bulk_upload.html')
-
 
 
 def download_course_template(request):
     file_path = os.path.join(settings.BASE_DIR, 'static', 'uploads', 'course_template.xlsx')
-    
     if not os.path.exists(file_path):
         raise Http404("Template not found.")
-    
     return FileResponse(open(file_path, 'rb'), as_attachment=True, filename='course_template.xlsx')
-
 
 def assign_faculty_to_course(request):
     courses = Course.objects.all()
     faculties = FacultyProfile.objects.select_related('user').all()
-
     if request.method == 'POST':
         if 'upload_excel' in request.POST:
             excel_file = request.FILES.get('excel_file')
@@ -562,13 +532,11 @@ def assign_faculty_to_course(request):
                     'courses': courses, 'faculties': faculties,
                     'error': 'No file uploaded'
                 })
-
             try:
                 df = pd.read_excel(excel_file)
                 for _, row in df.iterrows():
                     course_code = str(row['course_code']).strip()
                     faculty_email = str(row['faculty_email']).strip()
-
                     try:
                         course = Course.objects.get(course_code=course_code)
                         faculty = FacultyProfile.objects.select_related('user').get(user__email=faculty_email)
@@ -577,21 +545,16 @@ def assign_faculty_to_course(request):
                         messages.error(request, f"Course not found: {course_code}")
                     except FacultyProfile.DoesNotExist:
                         messages.error(request, f"Faculty not found: {faculty_email}")
-
                 messages.success(request, "Faculty assignments uploaded successfully.")
                 return redirect('assigned_courses_list')
-
             except Exception as e:
                 return render(request, 'courses/assign_faculty.html', {
                     'courses': courses, 'faculties': faculties,
                     'error': str(e)
                 })
-
         else:
-            # manual form post
             course_id = request.POST.get('course_id')
             faculty_id = request.POST.get('faculty_id')
-
             try:
                 course = Course.objects.get(id=course_id)
                 faculty = FacultyProfile.objects.get(id=faculty_id)
@@ -600,7 +563,6 @@ def assign_faculty_to_course(request):
                 return redirect('assigned_courses_list')
             except Exception as e:
                 messages.error(request, f"Error: {e}")
-
     return render(request, 'courses/assign_faculty.html', {
         'courses': courses,
         'faculties': faculties
@@ -615,12 +577,10 @@ def edit_course_assignment(request, assignment_id):
     if request.method == 'POST':
         course_id = request.POST.get('course')
         faculty_id = request.POST.get('faculty')
-
         assignment.course_id = course_id
         assignment.faculty_id = faculty_id
         assignment.save()
         return redirect('assigned_courses_list')
-
     courses = Course.objects.all()
     faculty_members = FacultyProfile.objects.all()
     return render(request, 'courses/edit_assigned_course.html', {
@@ -635,13 +595,11 @@ def delete_course_assignment(request, assignment_id):
     return redirect('assigned_courses_list')
 
 
-
 # Faculty Create
 def create_faculty(request):
     if request.method == 'POST':
         email = request.POST.get('email')
         password = request.POST.get('password')
-
         if User.objects.filter(email=email).exists():
             messages.error(request, 'A user with this email already exists.')
         elif not email or not password:
@@ -655,7 +613,6 @@ def create_faculty(request):
             FacultyProfile.objects.create(user=user)
             messages.success(request, 'Faculty created successfully.')
             return redirect('faculty_list')
-
     return render(request, 'faculty/create_faculty.html')
 
 
@@ -669,7 +626,6 @@ def faculty_list(request):
 def edit_faculty(request, faculty_id):
     user = get_object_or_404(User, id=faculty_id, role='faculty')
     print('user', user)
-
     faculty = FacultyProfile.objects.get(user=user)
     print('faculty', faculty)
     if request.method == 'POST':
@@ -684,9 +640,12 @@ def edit_faculty(request, faculty_id):
 
 
 # Delete Faculty
+@login_required
+@user_passes_test(is_admin)
 def delete_faculty(request, faculty_id):
-    faculty = get_object_or_404(User, id=faculty_id, role='faculty')
-    faculty.delete()
+    profile = get_object_or_404(User, id=faculty_id, role='faculty')
+    profile.delete()
+    messages.success(request, "Faculty deleted successfully.")
     return redirect('faculty_list')
 
 
@@ -704,45 +663,35 @@ def assign_courses_to_student(request):
             # Add new enrollments
             for course in courses:
                 StudentCourseEnrollment.objects.create(student=student, course=course)
-
             return render(request, 'success.html', {'message': 'Courses assigned successfully!'})
     else:
         form = StudentCourseEnrollmentForm()
-    
     return render(request, 'courses/assign_courses.html', {'form': form})
-
 
 # Student Migration
 @login_required
 def semester_migration_panel(request):
     semesters = Semester.objects.all()
     students = []
-
     if request.method == 'POST':
         print('POST data:', request.POST)
         current_sem_id = request.POST.get('current_semester')
         next_sem_id = request.POST.get('next_semester')
         student_ids = request.POST.getlist('student_ids')
-
         current_sem = Semester.objects.get(id=current_sem_id)
         next_sem = Semester.objects.get(id=next_sem_id)
-
         selected_students = StudentProfile.objects.filter(id__in=student_ids)
-
         for student in selected_students:
             student.semester = next_sem
             student.migrated_semesters.add(current_sem)
             student.save()
-
         messages.success(request, f"{selected_students.count()} students migrated to {next_sem.name} successfully.")
         return redirect('semester_migration_panel')
-
     elif request.method == 'GET' and 'semester_filter' in request.GET:
         print('GET data:', request.GET)
         selected_semester = request.GET.get('semester_filter')
         if selected_semester:
             students = StudentProfile.objects.filter(semester=selected_semester)
-
     return render(request, 'students/semester_migration_panel.html', {
         'semesters': semesters,
         'students': students,
