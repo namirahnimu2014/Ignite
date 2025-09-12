@@ -86,13 +86,6 @@ def assign_final_exam_marks(request):
 
 #     return render(request, 'faculty/add_final_exam_marks.html', {'formset': formset, 'course': course})
 
-
-# Attendance Mark Section
-def attendance_mark_entry(request):
-    semesters = Semester.objects.all()
-    return render(request, 'marks/attendance_entry.html', {'semesters': semesters})
-
-
 def get_courses_by_semester(request):
     semester_id = request.GET.get('semester_id') 
     print('semester_id', semester_id)
