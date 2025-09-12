@@ -1,25 +1,37 @@
 from django.shortcuts import render, redirect
-from .models import *
-import os
-from django.conf import settings
+from django.http import JsonResponse, FileResponse, Http404
 from django.contrib import messages
-from django.utils.timezone import now
 from django.utils import timezone
-import glob
 from django.contrib.auth.decorators import login_required
+from django.conf import settings
+import glob
+import os
+
+from .models import Hall, Semester, Routine, CourseResource, ScheduleItem
+from accounts.models import User, Course # Explicitly importing models from the accounts app
 
 # Create your views here.
 def generic_base(request):
     return render(request, 'generic_base.html')
 
+def get_halls_by_gender(request):
+    """
+    Returns a JSON list of halls filtered by gender.
+    """
+    gender = request.GET.get('gender')
+    if gender:
+        halls = Hall.objects.filter(hall_type=gender).values('id', 'name')
+        return JsonResponse(list(halls), safe=False)
+    
+    return JsonResponse([], safe=False)
 
 def upload_routine(request):
     if request.method == 'POST' and request.FILES.get('routine_pdf'):
         routine_pdf = request.FILES['routine_pdf']
         upload_dir = os.path.join(settings.BASE_DIR, 'static', 'uploads', 'routine')
-        os.makedirs(upload_dir, exist_ok=True)  # Create folder if not exists
+        os.makedirs(upload_dir, exist_ok=True) 
 
-        filename = f"routine_{now().strftime('%Y%m%d%H%M%S')}.pdf"
+        filename = f"routine_{timezone.now().strftime('%Y%m%d%H%M%S')}.pdf"
         file_path = os.path.join(upload_dir, filename)
 
         with open(file_path, 'wb+') as destination:
@@ -38,8 +50,8 @@ def view_routines(request):
     latest_file = None
     if routine_files:
         latest_file = max(routine_files, key=os.path.getctime)
-        latest_file = str(latest_file).replace(str(settings.BASE_DIR), '')  # Fix here
-        latest_file = latest_file.replace('\\', '/')  # Optional: for web URLs on Windows
+        latest_file = str(latest_file).replace(str(settings.BASE_DIR), '') 
+        latest_file = latest_file.replace('\\', '/')
 
     return render(request, 'academics/view_routine.html', {'routine_pdf': latest_file})
 
@@ -77,8 +89,6 @@ def resource_library(request):
     resources = CourseResource.objects.select_related('course').order_by('-uploaded_at')
     return render(request, 'academics/resource_library.html', {'resources': resources})
 
-from django.http import FileResponse, Http404
-
 def download_file(request, file_path):
     filepath = os.path.join(settings.MEDIA_ROOT, file_path)
     if os.path.exists(filepath):
@@ -104,7 +114,6 @@ def add_schedule(request):
 
     courses = Course.objects.all()
     return render(request, 'academics/faculty_schedule_form.html', {'courses': courses})
-
 
 @login_required
 def student_schedule_list(request):

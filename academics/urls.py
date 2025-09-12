@@ -1,7 +1,6 @@
 from django.urls import path
 from . import views
 
-
 urlpatterns = [
     path('test/', views.generic_base, name='generic-base'),
     path('upload-routine/', views.upload_routine, name='upload_routine'),
@@ -12,4 +11,5 @@ urlpatterns = [
     path('get-schedules/', views.student_schedule_list, name='student_schedule_list'),
 
     path('download/<path:file_path>/', views.download_file, name='download_file'),
+    path('get-halls-by-gender/', views.get_halls_by_gender, name='get_halls_by_gender'),
 ]

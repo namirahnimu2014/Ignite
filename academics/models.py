@@ -1,8 +1,6 @@
 from django.db import models
-from accounts.models import User, Course
 from django.utils import timezone
 
-# Create your models here.
 class Semester(models.Model):
     SEMESTER_CHOICES = [
         ('1-1', 'Year 1, Semester 1'),
@@ -18,7 +16,6 @@ class Semester(models.Model):
 
     def __str__(self):
         return self.name
-
 
 class Routine(models.Model):
     file = models.FileField(upload_to='static/uploads/routine/')
@@ -37,9 +34,8 @@ class CourseResource(models.Model):
         ('link', 'Link'),
         ('other', 'Other'),
     ]
-
-    course = models.ForeignKey(Course, on_delete=models.CASCADE)
-    uploaded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    course = models.ForeignKey('accounts.Course', on_delete=models.CASCADE)
+    uploaded_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True)
     category = models.CharField(max_length=20, choices=CATEGORY_CHOICES)
     title = models.CharField(max_length=255)
     description = models.TextField(blank=True, null=True)
@@ -60,11 +56,10 @@ class ScheduleItem(models.Model):
         ('VIVA', 'Viva'),
     ]
 
-    course = models.ForeignKey(Course, on_delete=models.CASCADE)
+    course = models.ForeignKey('accounts.Course', on_delete=models.CASCADE)
     exam_type = models.CharField(max_length=20, choices=EXAM_TYPES)
     scheduled_date = models.DateTimeField()
-    faculty = models.ForeignKey(User, on_delete=models.CASCADE)
-
+    faculty = models.ForeignKey('accounts.User', on_delete=models.CASCADE)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def is_overdue(self):
@@ -76,3 +71,15 @@ class ScheduleItem(models.Model):
 
     def __str__(self):
         return f"{self.course.name} - {self.exam_type}"
+
+
+class Hall(models.Model):
+    HALL_TYPE_CHOICES = [
+        ('male', 'Male'),
+        ('female', 'Female'),
+    ]
+    name = models.CharField(max_length=100, unique=True)
+    hall_type = models.CharField(max_length=10, choices=HALL_TYPE_CHOICES)
+
+    def __str__(self):
+        return self.name

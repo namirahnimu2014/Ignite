@@ -15,6 +15,7 @@ static/upload
 
 env/
 conf/
+.venv/
 
 # Ignore environment-specific settings
 *.env

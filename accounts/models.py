@@ -1,8 +1,6 @@
 from django.db import models
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 
-
-# Create your models here.
 class CustomUserManager(BaseUserManager):
     def create_user(self, email, password=None, **extra_fields):
         if not email:
@@ -38,23 +36,28 @@ class User(AbstractUser):
     def __str__(self):
         return f"{self.username} ({self.role})"
 
-
 class StudentProfile(models.Model):
     PROGRAM_CHOICES = (
         ('B.Sc', 'B.Sc'),
         ('M.S', 'M.S'),
     )
+    GENDER_CHOICES = [
+        ('male', 'Male'),
+        ('female', 'Female'),
+    ]
         
     user = models.OneToOneField(User, on_delete=models.CASCADE)
     student_id = models.CharField(max_length=20, unique=True)
     department = models.CharField(max_length=100)
     semester = models.ForeignKey('academics.Semester', on_delete=models.SET_NULL, null=True, blank=True)
+    gender = models.CharField(max_length=10, choices=GENDER_CHOICES, blank=True, null=True)
     phone = models.CharField(max_length=15, blank=True)
     address = models.TextField(blank=True)
     session = models.CharField(max_length=10, blank=True, null=True)
     program = models.CharField(max_length=10, choices=PROGRAM_CHOICES, blank=True, null=True)
     current_semester = models.ForeignKey('academics.Semester', on_delete=models.SET_NULL, null=True, blank=True, related_name='current_students')
     migrated_semesters = models.ManyToManyField('academics.Semester', blank=True, related_name='migrated_students')
+    hall = models.ForeignKey('academics.Hall', on_delete=models.SET_NULL, null=True, blank=True)
 
     def __str__(self):
         return f"Student: {self.user.email} - {self.student_id}"

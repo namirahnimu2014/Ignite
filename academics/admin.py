@@ -1,3 +1,8 @@
 from django.contrib import admin
+from .models import Hall, Semester, Routine, CourseResource, ScheduleItem
 
-# Register your models here.
+admin.site.register(Hall)
+admin.site.register(Semester)
+admin.site.register(Routine)
+admin.site.register(CourseResource)
+admin.site.register(ScheduleItem)
